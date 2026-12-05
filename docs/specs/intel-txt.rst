@@ -99,6 +99,15 @@ Notes:
   of RAM below 4 GiB with the default 64 MiB TSEG. OVMF built with SMM
   takes the RAM below the DPR as all of low memory and misplaces TSEG.
   Default: off.
+- ``-machine q35,e820-gap-above-4g=on`` leaves the first page above
+  4 GiB out of the e820 table, as the memory map of some firmware does
+  (one Xeon server board starts its RAM above 4 GiB at
+  ``0x100001000``). The RAM stays, only the table skips the page, and
+  coreboot takes the table over from fw_cfg entry by entry. A loader
+  that starts the high VT-d PMR at the lowest RAM address above 4 GiB
+  rounded up to 2 MiB then leaves that RAM unprotected, and Linux
+  rejects any high PMR base other than 4 GiB. Needs more than a page
+  of RAM at 4 GiB. Default: off.
 
 TXT public config register map
 ===============================

@@ -229,11 +229,64 @@ static void test_requires_iommu(const void *machine)
     swtpm_stop(&tpm);
 }
 
+/* 4.5 GiB: q35 keeps 2 GiB below 4 GiB, the rest starts at 4 GiB */
+#define GAP_RAM_SIZE  (4608 * MiB)
+#define GAP_HIGH_END  (4 * GiB + GAP_RAM_SIZE - 2 * GiB)
+
+/*
+ * e820-gap-above-4g=on leaves the first page above 4 GiB out of the
+ * table, as the memory map of some firmware does. The RAM itself stays.
+ */
+static void test_e820_gap_above_4g(void)
+{
+    QTestState *qts = qtest_initf("-machine q35,e820-gap-above-4g=on "
+                                  "-m %" PRIu64 "M", GAP_RAM_SIZE / MiB);
+    QFWCFG *fw_cfg = pc_fw_cfg_init(qts);
+    struct {
+        uint64_t address, length;
+        uint32_t type;
+    } QEMU_PACKED table[16];
+    size_t size = qfw_cfg_get_file(fw_cfg, "etc/e820", table, sizeof(table));
+    bool high = false;
+
+    /* The file's size comes back whole, the copy stops at the buffer */
+    size = MIN(size, sizeof(table));
+    for (size_t i = 0; i < size / sizeof(table[0]); i++) {
+        uint64_t start = le64_to_cpu(table[i].address);
+        uint64_t end = start + le64_to_cpu(table[i].length);
+
+        if (le32_to_cpu(table[i].type) == 1) {
+            g_assert_true(end <= 4 * GiB || start >= 4 * GiB + 4 * KiB);
+            high |= start == 4 * GiB + 4 * KiB && end == GAP_HIGH_END;
+        }
+    }
+    g_assert_true(high);
+
+    qtest_writel(qts, 4 * GiB, 0x12345678);
+    g_assert_cmphex(qtest_readl(qts, 4 * GiB), ==, 0x12345678);
+    pc_fw_cfg_uninit(fw_cfg);
+    qtest_quit(qts);
+}
+
+/* Without RAM above 4 GiB there is no page to leave out */
+static void test_e820_gap_needs_high_ram(void)
+{
+    QTestState *qts = qtest_init_ext(NULL, "-machine q35,e820-gap-above-4g=on "
+                                     "-m 512M", NULL, false);
+
+    qtest_set_expected_status(qts, 1);
+    qtest_wait_qemu(qts);
+    qtest_quit(qts);
+}
+
 int main(int argc, char **argv)
 {
     module_call_init(MODULE_INIT_QOM);
     g_test_init(&argc, &argv, NULL);
 
+    qtest_add_func("/txt-firmware/e820_gap_above_4g", test_e820_gap_above_4g);
+    qtest_add_func("/txt-firmware/e820_gap_needs_high_ram",
+                   test_e820_gap_needs_high_ram);
     qtest_add_func("/txt-firmware/setup", test_firmware_setup);
     qtest_add_func("/txt-firmware/no_feature_control_file",
                    test_no_feature_control_file);

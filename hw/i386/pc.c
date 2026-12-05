@@ -795,6 +795,15 @@ void pc_memory_init(PCMachineState *pcms,
         }
     }
 
+    /* The gap is a page at 4 GiB, so the RAM there must start and span it */
+    if (pcms->e820_gap_above_4g &&
+        (x86ms->above_4g_mem_start != 4 * GiB ||
+         x86ms->above_4g_mem_size <= 4 * KiB)) {
+        error_report("e820-gap-above-4g=on needs more than a page of RAM "
+                     "at 4 GiB");
+        exit(EXIT_FAILURE);
+    }
+
     /*
      * phys-bits is required to be appropriately configured
      * to make sure max used GPA is reachable.
@@ -839,8 +848,17 @@ void pc_memory_init(PCMachineState *pcms,
                                  x86ms->above_4g_mem_size);
         memory_region_add_subregion(system_memory, x86ms->above_4g_mem_start,
                                     ram_above_4g);
-        e820_add_entry(x86ms->above_4g_mem_start, x86ms->above_4g_mem_size,
-                       E820_RAM);
+        /*
+         * Some firmware leaves the first page above 4 GiB out of its
+         * memory map. The RAM stays, only the table skips the page.
+         */
+        if (pcms->e820_gap_above_4g) {
+            e820_add_entry(x86ms->above_4g_mem_start + 4 * KiB,
+                           x86ms->above_4g_mem_size - 4 * KiB, E820_RAM);
+        } else {
+            e820_add_entry(x86ms->above_4g_mem_start,
+                           x86ms->above_4g_mem_size, E820_RAM);
+        }
     }
 
     if (pcms->sgx_epc.size != 0) {

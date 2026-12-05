@@ -51,6 +51,8 @@ typedef struct PCMachineState {
     bool txt_firmware;
     /* Where txt-firmware=on puts the DPR, 0 without it */
     uint64_t txt_dpr_base;
+    /* Leave the first page above 4 GiB out of the e820 table */
+    bool e820_gap_above_4g;
     bool amd_drtm_enabled;
     bool smbus_enabled;
     bool sata_enabled;

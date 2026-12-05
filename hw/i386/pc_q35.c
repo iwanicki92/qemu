@@ -263,7 +263,6 @@ static void pc_q35_init(MachineState *machine)
         x86ms->above_4g_mem_size = 0;
         x86ms->below_4g_mem_size = machine->ram_size;
     }
-
     pc_machine_init_sgx_epc(pcms);
     if (pcms->amd_drtm_enabled) {
         object_register_sugar_prop(TYPE_X86_CPU, "skinit", "on", true);
@@ -541,6 +540,17 @@ static void pc_q35_machine_set_txt_firmware(Object *o, bool value,
     PC_MACHINE(o)->txt_firmware = value;
 }
 
+static bool pc_q35_machine_get_e820_gap_above_4g(Object *o, Error **errp)
+{
+    return PC_MACHINE(o)->e820_gap_above_4g;
+}
+
+static void pc_q35_machine_set_e820_gap_above_4g(Object *o, bool value,
+                                                 Error **errp)
+{
+    PC_MACHINE(o)->e820_gap_above_4g = value;
+}
+
 static bool pc_q35_machine_get_wdat(Object *o, Error **errp)
 {
     PCMachineState *pcms = PC_MACHINE(o);
@@ -620,6 +630,13 @@ static void pc_q35_machine_options(MachineClass *m)
         "IA32_FEATURE_CONTROL with SENTER enabled, reserve and lock a "
         "DPR, fill the TXT heap's BIOS data and place a SINIT ACM, which "
         "QEMU makes and does not sign. Needs txt=on. Default: off");
+    object_class_property_add_bool(oc, "e820-gap-above-4g",
+        pc_q35_machine_get_e820_gap_above_4g,
+        pc_q35_machine_set_e820_gap_above_4g);
+    object_class_property_set_description(oc, "e820-gap-above-4g",
+        "Leave the first page above 4 GiB out of the e820 table, as the "
+        "memory map of some firmware does. The RAM stays. Needs more than "
+        "a page of RAM at 4 GiB. Default: off");
 
     object_class_property_add_bool(oc, "amd-drtm",
         pc_q35_machine_get_amd_drtm, pc_q35_machine_set_amd_drtm);

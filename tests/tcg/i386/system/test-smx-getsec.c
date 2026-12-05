@@ -2922,6 +2922,38 @@ int main(void)
     }
 
     /*
+     * 13b. SINIT rejects an MLE Size that differs from the span the MLE
+     * header declares, mle_end_off - mle_start_off ("Reported MLE size
+     * doesn't correspond to values in header").  The header stays
+     * inside the image, so only this check can fail the launch.
+     * Restore the field so later launches measure the fixture unchanged.
+     */
+    {
+        /* volatile: SENTER reads this guest header between writes. */
+        volatile uint32_t *end_off = (volatile uint32_t *)(uintptr_t)
+            (TEST_MLE_BASE + TEST_MLE_HDR_OFF + 0x24);
+        uint64_t ec;
+
+        *end_off = (uint32_t)TEST_MLE_SIZE + 0x100;
+        txt_write64(TXT_OFF_ERRORCODE, 0);
+        getsec_senter();
+        ec = txt_read64(TXT_OFF_ERRORCODE);
+        *end_off = (uint32_t)TEST_MLE_SIZE;
+        if (ec != TXT_ERR_MEASURE_FAILED) {
+            ml_printf("smx: MLE size 0x%llx against a header span of 0x%llx "
+                      "gave ERRORCODE 0x%llx\n",
+                      (unsigned long long)TEST_MLE_SIZE,
+                      (unsigned long long)TEST_MLE_SIZE + 0x100,
+                      (unsigned long long)ec);
+            fail_msg("an MLE size that differs from the header was not "
+                     "rejected", 8192);
+        } else {
+            ml_printf("PASS: an MLE size that differs from the header is "
+                      "rejected\n");
+        }
+    }
+
+    /*
      * 14. GETSEC is a CPL0 instruction: from CPL3 it must raise
      *     #GP(0), and with CR4.SMXE clear the #UD must take
      *     precedence over that #GP (SDM; smx_helper.c checks SMXE

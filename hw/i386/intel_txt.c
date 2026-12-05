@@ -600,9 +600,11 @@ enum {
  *    physical address: tboot computes it as
  *    "&g_mle_hdr - &_mle_start" and comments it "linear addr (offset
  *    from MLE base)".
- *  - mle_start_off / mle_end_off in the MLE header are the loader's
- *    own bookkeeping, used to derive mle_size; SINIT does not need
- *    them and neither do we.
+ *  - mle_start_off / mle_end_off in the MLE header span the MLE, and
+ *    mle_size must equal their difference: the SINIT ACM of an Emerald
+ *    Rapids platform rejects a launch otherwise with "Reported MLE
+ *    size doesn't correspond to values in header", and tboot sets
+ *    mle_size from them.
  */
 #define INTEL_TXT_OS_SINIT_MIN_VER 4
 
@@ -705,6 +707,8 @@ typedef struct IntelTxtEventLog {
 #define MLE_HDR_OFF_VERSION       0x14   /* u32 */
 #define MLE_HDR_OFF_ENTRY_POINT   0x18   /* u32 */
 #define MLE_HDR_OFF_FIRST_VALID   0x1c   /* u32 */
+#define MLE_HDR_OFF_START         0x20   /* u32, mle_start_off */
+#define MLE_HDR_OFF_END           0x24   /* u32, mle_end_off */
 #define MLE_HDR_MIN_SIZE          0x30
 
 /*
@@ -1763,7 +1767,7 @@ static int intel_txt_measure_mle(IntelTxtState *s, IntelTxtMleEntry *entry,
 {
     uint64_t bios_sz, os_mle_sz, os_sinit_sz, os_sinit;
     uint64_t ptab, mle_size, hdr_base, hdr_phys, entry_phys;
-    uint32_t version, hdr_len, entry_off;
+    uint32_t version, hdr_len, entry_off, start_off, end_off;
     uint8_t uuid[sizeof(intel_txt_mle_uuid)];
     uint8_t *mle = NULL;
     uint8_t *sha1 = NULL, *sha256 = NULL;
@@ -1845,6 +1849,22 @@ static int intel_txt_measure_mle(IntelTxtState *s, IntelTxtMleEntry *entry,
     if (hdr_len < MLE_HDR_MIN_SIZE || hdr_len > mle_size - hdr_base) {
         error_setg(errp, "MLE header length %u does not fit inside the "
                    "0x%" PRIx64 " byte image", hdr_len, mle_size);
+        return -1;
+    }
+    /*
+     * The ACM checks MLE Size against the span the header declares. A
+     * loader that reports a PE image's SizeOfImage fails here, as on
+     * hardware.
+     */
+    if (!intel_txt_gread_u32(hdr_phys + MLE_HDR_OFF_START, &start_off,
+                             errp) ||
+        !intel_txt_gread_u32(hdr_phys + MLE_HDR_OFF_END, &end_off, errp)) {
+        return -1;
+    }
+    if (end_off <= start_off || end_off - start_off != mle_size) {
+        error_setg(errp, "mle_size 0x%" PRIx64 " does not equal the MLE "
+                   "header's span 0x%x to 0x%x", mle_size, start_off,
+                   end_off);
         return -1;
     }
     if (entry_off >= mle_size ||

@@ -427,9 +427,13 @@ itself (grub/tboot ``mle.h``)::
   u32  capabilities (txt_caps_t), u32 cmdline_start_off,
   u32  cmdline_end_off
 
-``mle_start_off``/``mle_end_off`` are the loader's own bookkeeping
-for deriving ``mle_size``; neither SINIT nor QEMU uses them to
-bound the measurement.
+``mle_start_off``/``mle_end_off`` span the MLE, and ``mle_size`` must
+equal their difference. tboot sets it so, and the SINIT ACM of an
+Emerald Rapids platform refuses a launch whose ``mle_size`` differs
+with "Reported MLE size doesn't correspond to values in header": a
+GRUB that reported a Linux PE image's SizeOfImage less the setup
+sectors, while the kernel's header ends the MLE at ``_edata``, failed
+there. QEMU applies the same check (precondition 4 below).
 
 ``txt_caps_t`` bits select RLP wake method (GETSEC[WAKEUP] vs
 MONITOR), whether EBX-page-table support is in use, TPM1.2 PCR
@@ -582,7 +586,8 @@ return without a machine reset (a QEMU semantic deviation):
    ``mle_size``); ``mle_hdr_base`` leaves room for an MLE header
    inside ``[0, mle_size)``; the MLE
    header's UUID matches ``MLE_HDR_UUID`` and its length fits in
-   the image; ``entry_point`` is inside the image and resolves to a
+   the image; ``mle_end_off - mle_start_off`` equals ``mle_size``;
+   ``entry_point`` is inside the image and resolves to a
    physical address below 4 GiB. The fourth size-prefixed section
    (sinit_mle_data) is created when its prefix is zero and must fit
    the heap together with its GOOD memory descriptors.

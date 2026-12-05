@@ -1291,6 +1291,8 @@ static bool intel_txt_validate_pmrs(IntelTxtState *s, IntelTxtPmrs *pmr,
                              &pmr->hi_size, errp)) {
         return false;
     }
+    trace_txt_pmr_ranges(pmr->lo_base, pmr->lo_size, pmr->hi_base,
+                         pmr->hi_size);
     if (!pmr->lo_size ||
         ((pmr->lo_base | pmr->lo_size | pmr->hi_base | pmr->hi_size) &
          (TXT_PMR_GRANULARITY - 1)) ||
